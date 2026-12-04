@@ -22,7 +22,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
-<html lang="sv">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,6 +31,23 @@ SOFTWARE.
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; color: #242328; background: #f7f6f3; font: 1rem system-ui, sans-serif; }
     header, .actions, footer { padding-inline: 1rem; }
+    .language-picker {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: .5rem;
+      padding-block-start: .55rem;
+      color: #47434b;
+    }
+    .language-picker select {
+      font: inherit;
+      color: #242328;
+      background: #fff;
+      border: 1px solid #827a88;
+      border-radius: .35rem;
+      min-height: 44px;
+      padding-inline: .5rem;
+    }
     h1 { margin: .9rem 0 .25rem; font-size: clamp(1.25rem, 3vw, 1.65rem); }
     header p { margin: 0 0 .75rem; color: #47434b; }
     textarea {
@@ -67,15 +84,22 @@ SOFTWARE.
 <body>
   <main>
     <header>
+      <div class="language-picker">
+        <label for="language" data-lang-key="language">Language</label>
+        <select id="language">
+          <option value="sv" lang="sv">Svenska</option>
+          <option value="en" lang="en" selected>English</option>
+        </select>
+      </div>
       <h1>Kittens Game Save Decoder</h1>
-      <p id="help">Klistra in en sparfil eller JSON. Tryck på Go! för att byta format.</p>
+      <p id="help" data-lang-key="help">Paste a save or JSON. Press Go! to switch formats.</p>
     </header>
-    <textarea id="save" aria-label="Sparfil eller JSON" aria-describedby="help" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <textarea id="save" aria-label="Save or JSON" aria-describedby="help" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
     <div class="actions">
-      <button id="go" type="button">Go!</button>
+      <button id="go" type="button" data-lang-key="go">Go!</button>
       <p id="status" role="status" aria-live="polite"></p>
     </div>
-    <footer>Allt körs i din webbläsare. Inspirerad av <a href="https://coderpatsy.bitbucket.io/decoder.html">Patsys Save decoder</a>.</footer>
+    <footer><span data-lang-key="footerStart">Everything runs in your browser. Inspired by</span> <a data-lang-key="credit" href="https://coderpatsy.bitbucket.io/decoder.html">Patsy’s Save decoder</a>.</footer>
   </main>
 
   <!-- LZString 1.5.0, https://github.com/pieroxy/lz-string
@@ -108,7 +132,97 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
     "use strict";
 
     const field = document.getElementById("save");
+
+    function warnBeforeLeaving(event) {
+      if (!field.value.trim()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+
+    function updateLeaveWarning() {
+      if (field.value.trim()) {
+        window.addEventListener("beforeunload", warnBeforeLeaving);
+      } else {
+        window.removeEventListener("beforeunload", warnBeforeLeaving);
+      }
+    }
+
+    field.addEventListener("input", updateLeaveWarning);
+    window.addEventListener("pageshow", updateLeaveWarning);
+    updateLeaveWarning();
     const status = document.getElementById("status");
+
+    const lang = {
+      sv: {
+        language: "Språk",
+        help: "Klistra in en sparfil eller JSON. Tryck på Go! för att byta format.",
+        field: "Sparfil eller JSON",
+        go: "Go!",
+        footerStart: "Allt körs i din webbläsare. Inspirerad av",
+        credit: "Patsys Save decoder",
+        empty: "Klistra in en sparfil eller JSON först.",
+        libraryMissing: "Biblioteket LZString kunde inte laddas.",
+        encoded: "Kodat till komprimerad Base64.",
+        invalidJson: "Texten är inte giltig JSON. Originalet ligger kvar.",
+        invalidBase64: "Texten innehåller tecken som inte hör hemma i Base64. Originalet ligger kvar.",
+        decoded: "Avkodat till JSON.",
+        decodeError: "Texten gick inte att avkoda till JSON. Originalet ligger kvar."
+      },
+      en: {
+        language: "Language",
+        help: "Paste a save or JSON. Press Go! to switch formats.",
+        field: "Save or JSON",
+        go: "Go!",
+        footerStart: "Everything runs in your browser. Inspired by",
+        credit: "Patsy’s Save decoder",
+        empty: "Paste a save or JSON first.",
+        libraryMissing: "The LZString library could not be loaded.",
+        encoded: "Encoded as compressed Base64.",
+        invalidJson: "This is not valid JSON. The original text was kept.",
+        invalidBase64: "The text contains characters that are not valid in Base64. The original text was kept.",
+        decoded: "Decoded to JSON.",
+        decodeError: "The text could not be decoded as JSON. The original text was kept."
+      }
+    };
+
+    const language = document.getElementById("language");
+    const languageKey = "kittensgameparser.language";
+    let statusKey = null;
+
+    function applyLanguage() {
+      const current = language.value === "sv" ? "sv" : "en";
+      const strings = lang[current];
+      document.documentElement.lang = current;
+      document.querySelectorAll("[data-lang-key]").forEach(node => {
+        node.textContent = strings[node.dataset.langKey];
+      });
+      field.setAttribute("aria-label", strings.field);
+      if (statusKey) status.textContent = strings[statusKey];
+    }
+
+    function saveLanguage() {
+      try {
+        localStorage.setItem(languageKey, language.value);
+      } catch {
+        // Keep the new language for this visit if storage is blocked.
+      }
+    }
+
+    try {
+      const previous = localStorage.getItem(languageKey);
+      if (previous === "sv" || previous === "en") {
+        language.value = previous;
+      }
+    } catch {
+      // English remains selected if storage is blocked.
+    }
+
+    language.addEventListener("change", () => {
+      applyLanguage();
+      saveLanguage();
+    });
+    window.addEventListener("pagehide", saveLanguage);
+    applyLanguage();
 
     function tokensOfJson(text) {
       // Validate without reserializing: keep numbers and strings exactly as written.
@@ -154,26 +268,28 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       return tokensOfJson(plain.trim());
     }
 
-    function say(message, error = false) {
+    function say(key, error = false) {
+      statusKey = key;
       status.dataset.error = String(error);
-      status.textContent = message;
+      applyLanguage();
+      updateLeaveWarning();
     }
 
     document.getElementById("go").addEventListener("click", () => {
       const original = field.value.trim();
-      if (!original) return say("Klistra in en sparfil eller JSON först.", true);
+      if (!original) return say("empty", true);
 
       if (typeof LZString === "undefined") {
-        return say("Biblioteket LZString kunde inte laddas.", true);
+        return say("libraryMissing", true);
       }
 
       if (/^[{\[]/.test(original)) {
         try {
           const compact = tokensOfJson(original).join("");
           field.value = LZString.compressToBase64(compact);
-          say("Kodat till komprimerad Base64.");
+          say("encoded");
         } catch {
-          say("Texten är inte giltig JSON. Originalet ligger kvar.", true);
+          say("invalidJson", true);
         }
         return;
       }
@@ -181,13 +297,13 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       const compact = original.replace(/\s+/g, "");
       // LZString can add up to three equals signs as end padding.
       if (!/^[A-Za-z0-9+/]+={0,3}$/.test(compact)) {
-        return say("Texten innehåller tecken som inte hör hemma i Base64. Originalet ligger kvar.", true);
+        return say("invalidBase64", true);
       }
       try {
         field.value = prettyJson(decodeJson(compact));
-        say("Avkodat till JSON.");
+        say("decoded");
       } catch {
-        say("Texten gick inte att avkoda till JSON. Originalet ligger kvar.", true);
+        say("decodeError", true);
       }
     });
   </script>
