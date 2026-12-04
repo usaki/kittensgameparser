@@ -169,7 +169,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       }
       jsonHost.hidden = false;
       try {
-        jsonEditor = window.KGJsonEditor.mount(jsonHost, text, lang[document.documentElement.lang].editor, updateLeaveWarning);
+        jsonEditor = window.KGJsonEditor.mount(jsonHost, text, lang[document.documentElement.lang].editor, () => {});
         field.hidden = true;
       } catch {
         jsonHost.replaceChildren();
@@ -177,23 +177,6 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       }
     }
 
-    function warnBeforeLeaving(event) {
-      if (!readText().trim()) return;
-      event.preventDefault();
-      event.returnValue = true;
-    }
-
-    function updateLeaveWarning() {
-      if (jsonEditor ? jsonEditor.getLength() > 0 : field.value.trim()) {
-        window.addEventListener("beforeunload", warnBeforeLeaving);
-      } else {
-        window.removeEventListener("beforeunload", warnBeforeLeaving);
-      }
-    }
-
-    field.addEventListener("input", updateLeaveWarning);
-    window.addEventListener("pageshow", updateLeaveWarning);
-    updateLeaveWarning();
     const status = document.getElementById("status");
 
     const lang = {
@@ -319,7 +302,6 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       statusKey = key;
       status.dataset.error = String(error);
       applyLanguage();
-      updateLeaveWarning();
     }
 
     document.getElementById("go").addEventListener("click", () => {
