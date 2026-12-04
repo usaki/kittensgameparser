@@ -70,6 +70,36 @@ SOFTWARE.
       background: #fff;
     }
     .actions { margin-top: .75rem; }
+    #findJson[hidden] { display: none; }
+    #findJson, .kg-search button {
+      width: auto;
+      min-height: 44px;
+      padding-inline: .65rem;
+      background: #eee9f6;
+      color: #382750;
+    }
+    #findJson { margin: 0 1rem .4rem; }
+    .kg-search {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .35rem;
+      padding: .35rem;
+      background: #f7f6f3;
+    }
+    .kg-search input {
+      flex: 1 1 9rem;
+      width: 0;
+      min-width: 0;
+      min-height: 44px;
+      padding: .35rem .5rem;
+      border: 1px solid #827a88;
+      border-radius: .35rem;
+      background: #fff;
+      color: #242328;
+      font: inherit;
+    }
+    .kg-search-status:empty { display: none; }
     button {
       width: 100%;
       min-height: 48px;
@@ -102,6 +132,7 @@ SOFTWARE.
       <p id="help" data-lang-key="help">Paste a save or JSON. Press Go! to switch formats.</p>
     </header>
     <textarea id="save" aria-label="Save or JSON" aria-describedby="help" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button id="findJson" type="button" data-lang-key="find" aria-controls="jsonEditor" hidden>Find in JSON</button>
     <div id="jsonEditor" hidden></div>
     <div class="actions">
       <button id="go" type="button" data-lang-key="go" aria-keyshortcuts="Control+Enter">Go!</button>
@@ -142,6 +173,10 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
 
     const field = document.getElementById("save");
     const jsonHost = document.getElementById("jsonEditor");
+    const findButton = document.getElementById("findJson");
+    findButton.addEventListener("click", () => {
+      if (jsonEditor && jsonEditor.openSearch) jsonEditor.openSearch();
+    });
     let jsonEditor = null;
 
     function readText() {
@@ -154,6 +189,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
         jsonEditor = null;
       }
       jsonHost.hidden = true;
+      findButton.hidden = true;
       field.value = text;
       field.hidden = false;
     }
@@ -169,8 +205,9 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       }
       jsonHost.hidden = false;
       try {
-        jsonEditor = window.KGJsonEditor.mount(jsonHost, text, lang[document.documentElement.lang].editor, () => {});
+        jsonEditor = window.KGJsonEditor.mount(jsonHost, text, lang[document.documentElement.lang].editor, () => {}, document.documentElement.lang);
         field.hidden = true;
+        findButton.hidden = !jsonEditor.openSearch;
       } catch {
         jsonHost.replaceChildren();
         showRaw(text);
@@ -185,6 +222,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
         help: "Klistra in en sparfil eller JSON. Tryck på Go! för att byta format.",
         field: "Sparfil eller JSON",
         editor: "JSON-redigerare",
+        find: "Sök i JSON",
         go: "Go!",
         footerStart: "Allt körs i din webbläsare. Inspirerad av",
         credit: "Patsys Save decoder",
@@ -201,6 +239,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
         help: "Paste a save or JSON. Press Go! to switch formats.",
         field: "Save or JSON",
         editor: "JSON editor",
+        find: "Find in JSON",
         go: "Go!",
         footerStart: "Everything runs in your browser. Inspired by",
         credit: "Patsy’s Save decoder",
@@ -226,7 +265,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
         node.textContent = strings[node.dataset.langKey];
       });
       field.setAttribute("aria-label", strings.field);
-      if (jsonEditor) jsonEditor.setLabel(strings.editor);
+      if (jsonEditor) jsonEditor.setLabel(strings.editor, current);
       if (statusKey) status.textContent = strings[statusKey];
     }
 
@@ -304,6 +343,38 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
       applyLanguage();
     }
 
+    document.addEventListener("keydown", event => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.isComposing || event.defaultPrevented ||
+          (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+
+      const focused = document.activeElement;
+      if (focused !== field && !jsonHost.contains(focused)) return;
+      if (focused && focused.closest(".kg-search")) return;
+
+      // CodeMirror handles its own movement first. Cancel unhandled arrows
+      // (for example, at either end of the document) so they don't navigate.
+      event.preventDefault();
+      if (focused !== field) return;
+
+      const goLeft = event.key === "ArrowLeft";
+      const from = field.selectionStart;
+      const to = field.selectionEnd;
+      let next = goLeft ? from : to;
+      if (from === to) {
+        if (goLeft) {
+          const part = field.value.slice(0, from);
+          const match = part.match(/(?:[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]+)\s*$/u);
+          next = match ? from - match[0].length : 0;
+        } else {
+          const part = field.value.slice(to);
+          const match = part.match(/^\s*(?:[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]+)/u);
+          next = match ? to + match[0].length : field.value.length;
+        }
+      }
+      field.setSelectionRange(next, next);
+    });
+
     const goButton = document.getElementById("go");
     document.addEventListener("keydown", event => {
       if (!event.ctrlKey || event.key !== "Enter" ||
@@ -312,6 +383,7 @@ var LZString=function(){var r=String.fromCharCode,o="ABCDEFGHIJKLMNOPQRSTUVWXYZa
 
       const focused = document.activeElement;
       if (focused !== field && focused !== goButton && !jsonHost.contains(focused)) return;
+      if (focused && focused.closest(".kg-search")) return;
 
       event.preventDefault();
       event.stopPropagation();
